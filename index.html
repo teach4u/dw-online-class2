@@ -646,6 +646,7 @@
       
       // 보안 수강 관리 및 세션 보안 전역 상태 변수
       let lastSafeTime = 0;
+      let pendingBackTo = null; // 재생 위치가 크게 뒤로 간 값: 다음 확인 때도 그대로면 진짜 되감기로 인정해요
       let realTimeWatched = 0;   // 실제 플레이 한 절대 시간(초) 누적값
       let lastTickTime = 0;       // 직전 모니터링 분석 시각 저장용
       
@@ -1692,6 +1693,7 @@
         const bypassPanel = document.getElementById("embedFailSafePanel");
         if (bypassPanel) bypassPanel.classList.add("hidden");
         lastSafeTime = 0;
+        pendingBackTo = null;
         realTimeWatched = 0;
         lastTickTime = Date.now();
         originalVideoDuration = 0;
@@ -1871,6 +1873,7 @@
       function onSecurePlayerReady(event) {
         if (failSafeLoadTimer) clearTimeout(failSafeLoadTimer);
         lastSafeTime = 0;
+        pendingBackTo = null;
         realTimeWatched = 0;
         lastTickTime = Date.now();
         originalVideoDuration = 0;
@@ -1949,6 +1952,7 @@
           const progressTitle = document.getElementById("progressAnalysisTitle");
           const speedAlert = document.getElementById("speedAlertText");
           if (isAdScreenCurrently) {
+            pendingBackTo = null;
             if (progressDot) progressDot.className = "inline-block w-2.5 h-2.5 bg-amber-500 rounded-full animate-ping";
             if (progressTitle) progressTitle.innerHTML = `<span class="text-amber-600 font-extrabold flex items-center"><i data-lucide="info" class="w-3.5 h-3.5 mr-1"></i>광고 상영 중 (진도 인정 대기)</span>`;
             if (speedAlert) {
@@ -1963,6 +1967,17 @@
             if (progressDot) progressDot.className = "inline-block w-2.5 h-2.5 bg-blue-500 rounded-full animate-pulse";
             if (progressTitle) progressTitle.innerText = "실시간 수강 시간 분석";
           }
+          // 광고 건너뛰기 직후 잠깐 광고의 재생 위치(0초 근처)가 보고될 때가 있어요.
+          // 한 번 뒤로 크게 간 값은 바로 믿지 않고, 다음 확인 때도 그 근처면 학생이 되감은 것으로 인정해요.
+          if (current < lastSafeTime - 3) {
+            const confirmed = pendingBackTo !== null && current >= pendingBackTo - 1 && current <= pendingBackTo + 3;
+            if (!confirmed) {
+              pendingBackTo = current;
+              return;
+            }
+            lastSafeTime = current;
+          }
+          pendingBackTo = null;
           if (playerState === YT.PlayerState.PLAYING) {
             const advance = current - lastSafeTime;
             // 백그라운드 탭에서는 타이머가 늦게 돌므로 지난 시간만큼 허용폭을 넓힙니다.
