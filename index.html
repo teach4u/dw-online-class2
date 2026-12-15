@@ -894,7 +894,7 @@
         const label = document.getElementById("loginBtnLabel");
         isLoggingIn = true;
         if (label) label.innerText = "확인 중...";
-        callServer("login", [inputId, inputPw], { retries: 1 })
+        callServer("login", [inputId, inputPw, deviceLabel()], { retries: 1 })
           .then(res => enterApp(res, true))
           .catch(err => showLoginError(err.message))
           .finally(() => {
@@ -2051,6 +2051,14 @@
         } catch (e) {
           console.error("Progress Tracking Error: ", e);
         }
+      }
+      // 로그인 기록용 기기 종류: 예) "휴대폰 · Android · Chrome", "컴퓨터 · Windows · Edge"
+      function deviceLabel() {
+        const ua = navigator.userAgent || "";
+        const kind = /iPad|Tablet/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua)) ? "태블릿" : /Mobi|iPhone|Android/i.test(ua) ? "휴대폰" : "컴퓨터";
+        const os = /Windows/i.test(ua) ? "Windows" : /iPhone|iPad|iOS/i.test(ua) ? "iOS" : /Android/i.test(ua) ? "Android" : /CrOS/i.test(ua) ? "크롬북" : /Mac OS X/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "";
+        const br = /Whale/i.test(ua) ? "웨일" : /SamsungBrowser/i.test(ua) ? "삼성 인터넷" : /KAKAOTALK/i.test(ua) ? "카카오톡" : /NAVER/i.test(ua) ? "네이버 앱" : /Edg\//i.test(ua) ? "Edge" : /CriOS|Chrome/i.test(ua) ? "Chrome" : /Firefox|FxiOS/i.test(ua) ? "Firefox" : /Safari/i.test(ua) ? "Safari" : "";
+        return [kind, os, br].filter(Boolean).join(" · ");
       }
       function sendRemoteSessionHeartbeat() {
         lastHeartbeatTime = Date.now();
