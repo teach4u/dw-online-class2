@@ -652,6 +652,7 @@
       
       // 광고 감지 추적용 전역 변수
       let originalVideoDuration = 0; // 유튜브 영상 자체의 실제 정적 전체 재생시간 기록
+      let stableDur = 0, stableFor = 0; // 등록 길이와 다른 영상일 때: 같은 길이가 오래 이어지면 본 영상으로 인정
       let isAdScreenCurrently = false; // 현재 광고 상영 여부 플래그
       
       let currentSessionToken = ""; // 현재 로그인 세션 ID
@@ -1697,6 +1698,8 @@
         realTimeWatched = 0;
         lastTickTime = Date.now();
         originalVideoDuration = 0;
+        stableDur = 0;
+        stableFor = 0;
         isAdScreenCurrently = false;
         completionState = "idle";
         lectureStartSent = false;
@@ -1877,6 +1880,8 @@
         realTimeWatched = 0;
         lastTickTime = Date.now();
         originalVideoDuration = 0;
+        stableDur = 0;
+        stableFor = 0;
         isAdScreenCurrently = false;
         
         showToast("재생을 시작합니다. 소리가 들리지 않으면 음소거를 해제해 주세요.", "volume-2");
@@ -1937,10 +1942,30 @@
           const now = Date.now();
           const delta = (now - lastTickTime) / 1000;
           lastTickTime = now;
+          // 본 영상 길이 정하기: 처음 보이는 길이는 광고(프리롤)일 수 있어서 바로 믿지 않아요.
+          // 보장지도에 등록된 길이와 비슷하면(15초 또는 10% 이내) 본 영상으로 인정해요.
+          // 등록 길이가 실제와 많이 다르면, 같은 길이로 90초 넘게 재생될 때 본 영상으로 인정해요.
           if (originalVideoDuration === 0 && duration > 5) {
-            originalVideoDuration = duration;
+            const reg = Number(activeStudentLecture && activeStudentLecture.영상길이초) || 0;
+            if (!reg || Math.abs(duration - reg) <= Math.max(15, reg * 0.1)) {
+              originalVideoDuration = duration;
+            } else {
+              if (Math.abs(duration - stableDur) < 0.5) {
+                if (playerState === YT.PlayerState.PLAYING) stableFor += delta;
+              } else {
+                stableDur = duration;
+                stableFor = 0;
+              }
+              if (stableFor >= 90 && current >= 85 && duration > 120) {
+                originalVideoDuration = duration;
+                // 그동안 실제로 재생된 구간은 시청으로 인정하고, 그 위치부터 이어서 세요.
+                realTimeWatched += Math.min(current, stableFor);
+                lastSafeTime = current;
+                pendingBackTo = null;
+              }
+            }
           }
-          if (originalVideoDuration > 0 && Math.abs(duration - originalVideoDuration) > 1.5) {
+          if (originalVideoDuration === 0 || Math.abs(duration - originalVideoDuration) > 1.5) {
             isAdScreenCurrently = true;
           } else {
             isAdScreenCurrently = false;
@@ -2173,6 +2198,8 @@
         
         activeStudentLecture = null;
         originalVideoDuration = 0;
+        stableDur = 0;
+        stableFor = 0;
         isAdScreenCurrently = false;
       }
       function exportToPDF(mode) {
