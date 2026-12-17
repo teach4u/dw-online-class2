@@ -646,6 +646,7 @@
       
       // 보안 수강 관리 및 세션 보안 전역 상태 변수
       let lastSafeTime = 0;
+      let maxSafeTime = 0;  // 정상 재생으로 도달한 가장 먼 위치: 여기까지는 다시 앞으로 가도 막지 않아요
       let pendingBackTo = null; // 재생 위치가 크게 뒤로 간 값: 다음 확인 때도 그대로면 진짜 되감기로 인정해요
       let realTimeWatched = 0;   // 실제 플레이 한 절대 시간(초) 누적값
       let lastTickTime = 0;       // 직전 모니터링 분석 시각 저장용
@@ -1694,6 +1695,7 @@
         const bypassPanel = document.getElementById("embedFailSafePanel");
         if (bypassPanel) bypassPanel.classList.add("hidden");
         lastSafeTime = 0;
+        maxSafeTime = 0;
         pendingBackTo = null;
         realTimeWatched = 0;
         lastTickTime = Date.now();
@@ -1876,6 +1878,7 @@
       function onSecurePlayerReady(event) {
         if (failSafeLoadTimer) clearTimeout(failSafeLoadTimer);
         lastSafeTime = 0;
+        maxSafeTime = 0;
         pendingBackTo = null;
         realTimeWatched = 0;
         lastTickTime = Date.now();
@@ -1961,6 +1964,7 @@
                 // 그동안 실제로 재생된 구간은 시청으로 인정하고, 그 위치부터 이어서 세요.
                 realTimeWatched += Math.min(current, stableFor);
                 lastSafeTime = current;
+                maxSafeTime = Math.max(maxSafeTime, current);
                 pendingBackTo = null;
               }
             }
@@ -2007,15 +2011,22 @@
             const advance = current - lastSafeTime;
             // 백그라운드 탭에서는 타이머가 늦게 돌므로 지난 시간만큼 허용폭을 넓힙니다.
             const allowedJump = Math.max(2.5, delta * Math.max(playbackRate, 1) + 1.5);
-            if (advance > allowedJump) {
-              youtubePlayer.seekTo(lastSafeTime, true);
-              showToast("앞으로 건너뛰기할 수 없습니다. 영상을 처음부터 정속 학습해주세요.", "shield-alert");
+            if (advance > allowedJump && current <= maxSafeTime + 1.5) {
+              // 이미 본 구간 안으로 돌아간 경우(광고 건너뛰기 직후 위치가 잠깐 0초로 보고되는 경우 포함): 막지 않고, 시간은 더하지 않아요.
+              lastSafeTime = current;
+            } else if (advance > allowedJump) {
+              // 본 적 없는 구간으로 건너뛰면 지금까지 본 가장 먼 위치로 되돌려요. (처음으로 돌아가지 않아요)
+              const back = Math.max(lastSafeTime, maxSafeTime);
+              lastSafeTime = back;
+              youtubePlayer.seekTo(back, true);
+              showToast("앞으로 건너뛰기할 수 없어요. 마지막으로 본 위치로 돌아가요.", "shield-alert");
             } else {
               if (playbackRate <= 1.0) {
                 // 영상이 실제로 진행된 만큼만 인정합니다. (절전·멈춤 시간 제외)
                 realTimeWatched += Math.min(delta, Math.max(0, advance) + 0.5);
               }
               lastSafeTime = current;
+              if (current > maxSafeTime) maxSafeTime = current;
               if (!lectureStartSent && completionState !== "blocked" && Date.now() - lastStartTry > 15000) notifyLectureStarted();
               if (realTimeWatched - watchPingSent >= 30) sendWatchPing();
               if (stillCheckState === "none" && originalVideoDuration >= STILL_CHECK_AT && realTimeWatched >= STILL_CHECK_AT) askStillWatching();
